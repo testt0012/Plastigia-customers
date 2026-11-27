@@ -6,6 +6,8 @@ import dynamic from "next/dynamic";
 import StatsWidget from "./StatsWidget";
 import StatsModal from "./StatsModal";
 import DataQualityPanel from "./DataQualityPanel";
+import { Ellipsis, ShieldCheck } from "lucide-react";
+import { useEscapeLayer } from "@/lib/escapeStack";
 
 // Code-split: pulls in the ~200KB xlsx (SheetJS) writer, so keep it out of
 // the initial page bundle and only load it when someone exports.
@@ -15,6 +17,7 @@ export default function Header() {
   const [statsOpen, setStatsOpen] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  useEscapeLayer(() => setMenuOpen(false), menuOpen);
 
   return (
     <header className="relative flex items-center justify-between gap-2 border-b border-neutral-200 bg-white px-3 py-2 sm:gap-3 sm:px-6 sm:py-3">
@@ -43,9 +46,10 @@ export default function Header() {
         <button
           onClick={() => setQualityOpen(true)}
           title="Έλεγχος ποιότητας δεδομένων"
-          className="rounded-lg border border-neutral-300 px-3 py-2 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50"
+          className="flex items-center gap-1.5 rounded-lg border border-neutral-300 px-3 py-2 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50"
         >
-          🔍 Ποιότητα
+          <ShieldCheck className="h-4 w-4" aria-hidden />
+          Ποιότητα
         </button>
         <ExportButton />
         <StatsWidget onClick={() => setStatsOpen(true)} />
@@ -57,9 +61,10 @@ export default function Header() {
         <button
           onClick={() => setMenuOpen((v) => !v)}
           aria-label="Περισσότερες ενέργειες"
+          aria-expanded={menuOpen}
           className="rounded-lg border border-neutral-300 p-2 text-neutral-600"
         >
-          ⋯
+          <Ellipsis className="h-4 w-4" />
         </button>
       </div>
 
@@ -77,9 +82,10 @@ export default function Header() {
                 setQualityOpen(true);
                 setMenuOpen(false);
               }}
-              className="rounded-lg px-3 py-2 text-left text-sm font-medium text-neutral-700 hover:bg-neutral-50"
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-neutral-700 hover:bg-neutral-50"
             >
-              🔍 Ποιότητα Δεδομένων
+              <ShieldCheck className="h-4 w-4" aria-hidden />
+              Ποιότητα Δεδομένων
             </button>
             <div onClick={() => setMenuOpen(false)}>
               <ExportButton fullWidth />

@@ -2,7 +2,9 @@
 
 import { useMemo } from "react";
 import { useAppStore } from "@/store/useAppStore";
+import { STATUS_OPTIONS, STATUS_STYLES } from "@/lib/types";
 import type { Store } from "@/lib/types";
+import Modal from "./Modal";
 
 interface Breakdown {
   label: string;
@@ -33,28 +35,82 @@ function computeBreakdown(stores: Store[], keyOf: (s: Store) => string | null): 
     .sort((a, b) => b.percentage - a.percentage || b.total - a.total);
 }
 
+// Share of all stores in each status, as one stacked bar plus a labelled
+// row per status — shows the pipeline, not just the "active" share.
+function StatusFunnel({ stores }: { stores: Store[] }) {
+  const total = stores.length;
+  const rows = STATUS_OPTIONS.map((opt) => {
+    const count = stores.filter((s) => s.status === opt.value).length;
+    return { ...opt, count, pct: total === 0 ? 0 : (count / total) * 100 };
+  });
+
+  return (
+    <div>
+      <h3 className="mb-2 text-sm font-semibold text-neutral-800">Ανά Κατάσταση</h3>
+      <div
+        className="flex h-3 w-full overflow-hidden rounded-full bg-neutral-100"
+        role="img"
+        aria-label={rows.map((r) => `${r.label} ${r.pct.toFixed(1)}%`).join(", ")}
+      >
+        {rows.map((r) =>
+          r.count > 0 ? (
+            <div
+              key={r.value}
+              style={{ width: `${r.pct}%`, background: STATUS_STYLES[r.value].pin }}
+              className="h-full border-r border-white last:border-r-0"
+            />
+          ) : null
+        )}
+      </div>
+      <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {rows.map((r) => (
+          <li key={r.value} className="rounded-lg border border-neutral-200 px-3 py-2">
+            <div className="flex items-center gap-1.5 text-xs text-neutral-500">
+              <span className={`h-2.5 w-2.5 rounded-full ${STATUS_STYLES[r.value].dot}`} aria-hidden />
+              {r.label}
+            </div>
+            <div className="mt-0.5 text-lg font-bold tabular-nums text-neutral-900">{r.count}</div>
+            <div className="text-xs tabular-nums text-neutral-400">{r.pct.toFixed(1)}%</div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function BreakdownTable({ title, rows }: { title: string; rows: Breakdown[] }) {
+  const maxPct = Math.max(1, ...rows.map((r) => r.percentage));
   return (
     <div>
       <h3 className="mb-2 text-sm font-semibold text-neutral-800">{title}</h3>
       <div className="overflow-x-auto rounded-lg border border-neutral-200">
-        <table className="w-full min-w-[380px] text-left text-sm">
+        <table className="w-full min-w-[420px] text-left text-sm">
           <thead className="bg-neutral-50 text-xs text-neutral-500">
             <tr>
-              <th className="p-2">Όνομα</th>
-              <th className="p-2 text-right">Σύνολο</th>
-              <th className="p-2 text-right">Ενεργοί</th>
-              <th className="p-2 text-right">%</th>
+              <th className="p-2 font-medium">Όνομα</th>
+              <th className="p-2 text-right font-medium">Σύνολο</th>
+              <th className="p-2 text-right font-medium">Ενεργοί</th>
+              <th className="w-[40%] p-2 font-medium">Διείσδυση</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.label} className="border-t border-neutral-100">
                 <td className="p-2">{r.label}</td>
-                <td className="p-2 text-right text-neutral-600">{r.total}</td>
-                <td className="p-2 text-right text-neutral-600">{r.active}</td>
-                <td className="p-2 text-right font-semibold text-red-600">
-                  {r.percentage.toFixed(1)}%
+                <td className="p-2 text-right tabular-nums text-neutral-600">{r.total}</td>
+                <td className="p-2 text-right tabular-nums text-neutral-600">{r.active}</td>
+                <td className="p-2">
+                  <div className="flex items-center gap-2">
+                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-neutral-100">
+                      <div
+                        className="h-full rounded-full bg-red-500"
+                        style={{ width: `${(r.percentage / maxPct) * 100}%` }}
+                      />
+                    </div>
+                    <span className="w-12 text-right text-xs font-semibold tabular-nums text-red-600">
+                      {r.percentage.toFixed(1)}%
+                    </span>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -78,31 +134,19 @@ export default function StatsModal({ onClose }: { onClose: () => void }) {
   const active = stores.filter((s) => s.status === "active").length;
 
   return (
-    <div className="fixed inset-0 z-[1100] flex items-end justify-center bg-black/40 sm:items-center">
-      <div className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:rounded-2xl">
-        <div className="flex items-start justify-between border-b border-neutral-200 p-4">
-          <div>
-            <h2 className="text-lg font-bold text-neutral-900">Στατιστικά Διείσδυσης Αγοράς</h2>
-            <p className="text-sm text-neutral-500">
-              {active} ενεργοί πελάτες από {total} καταστήματα ({total === 0 ? 0 : ((active / total) * 100).toFixed(1)}%)
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            aria-label="Κλείσιμο"
-            className="rounded-full p-2.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
-          >
-            ✕
-          </button>
-        </div>
-
-        <div className="custom-scroll flex-1 overflow-y-auto p-4">
-          <div className="flex flex-col gap-6">
-            <BreakdownTable title="Ανά Γεωγραφικό Διαμέρισμα" rows={byRegion} />
-            <BreakdownTable title="Ανά Κατηγορία" rows={byCategory} />
-          </div>
-        </div>
+    <Modal
+      onClose={onClose}
+      size="lg"
+      title="Στατιστικά Διείσδυσης Αγοράς"
+      subtitle={`${active} ενεργοί πελάτες από ${total} καταστήματα (${
+        total === 0 ? 0 : ((active / total) * 100).toFixed(1)
+      }%)`}
+    >
+      <div className="flex flex-col gap-6">
+        <StatusFunnel stores={stores} />
+        <BreakdownTable title="Ανά Γεωγραφικό Διαμέρισμα" rows={byRegion} />
+        <BreakdownTable title="Ανά Κατηγορία" rows={byCategory} />
       </div>
-    </div>
+    </Modal>
   );
 }

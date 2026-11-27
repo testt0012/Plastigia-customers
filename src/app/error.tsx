@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { TriangleExclamationPoint } from "lucide-react";
 
 export default function Error({
   error,
@@ -15,7 +16,7 @@ export default function Error({
 
   return (
     <div className="flex h-dvh flex-col items-center justify-center gap-4 bg-white p-6 text-center">
-      <span className="text-4xl">⚠️</span>
+      <TriangleExclamationPoint className="h-10 w-10 text-red-500" aria-hidden />
       <div>
         <h1 className="text-lg font-bold text-neutral-900">Κάτι πήγε στραβά</h1>
         <p className="mt-1 max-w-sm text-sm text-neutral-500">

@@ -30,6 +30,14 @@ create table if not exists public.stores (
   notes               text not null default '',            -- legacy single-note field, superseded by store_notes below
   next_contact_date   date,                                 -- follow-up reminder
 
+  -- Contacts & commercial terms (migration 005)
+  email               text,
+  vat_number          text,                                 -- ΑΦΜ
+  tax_office          text,                                 -- ΔΟΥ
+  contacts            jsonb not null default '[]'::jsonb,   -- [{ id, name, role, phone, email, primary }]
+  terms               jsonb not null default '{}'::jsonb,   -- { discount_pct, price_list, payment_terms, credit_limit, min_order, notes }
+  prices              jsonb not null default '[]'::jsonb,   -- [{ id, product, price, unit, discount_pct, note, updated_at }]
+
   created_at          timestamptz not null default now(),
   updated_at          timestamptz not null default now()
 );

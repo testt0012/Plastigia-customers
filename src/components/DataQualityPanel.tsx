@@ -4,6 +4,9 @@ import { useMemo } from "react";
 import { useAppStore } from "@/store/useAppStore";
 import { normalizeText } from "@/lib/text";
 import type { Store } from "@/lib/types";
+import { STATUS_STYLES } from "@/lib/types";
+import { CircleCheck } from "lucide-react";
+import Modal from "./Modal";
 
 function dupKey(name: string, city: string): string {
   return `${normalizeText(name)}::${normalizeText(city)}`;
@@ -65,64 +68,54 @@ export default function DataQualityPanel({ onClose }: { onClose: () => void }) {
   const totalIssues = issues.reduce((sum, i) => sum + i.stores.length, 0);
 
   return (
-    <div className="fixed inset-0 z-[1100] flex items-end justify-center bg-black/40 sm:items-center">
-      <div className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:rounded-2xl">
-        <div className="flex items-start justify-between border-b border-neutral-200 p-4">
-          <div>
-            <h2 className="text-lg font-bold text-neutral-900">Ποιότητα Δεδομένων</h2>
-            <p className="text-sm text-neutral-500">
-              {totalIssues === 0
-                ? "Δεν βρέθηκαν προβλήματα — όλα τα καταστήματα φαίνονται εντάξει."
-                : `${totalIssues} καταστήματα με πιθανό πρόβλημα`}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            aria-label="Κλείσιμο"
-            className="rounded-full p-2.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
-          >
-            ✕
-          </button>
+    <Modal
+      onClose={onClose}
+      size="lg"
+      title="Ποιότητα Δεδομένων"
+      subtitle={
+        totalIssues === 0
+          ? "Δεν βρέθηκαν προβλήματα — όλα τα καταστήματα φαίνονται εντάξει."
+          : `${totalIssues} καταστήματα με πιθανό πρόβλημα`
+      }
+    >
+      {issues.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 py-10 text-center">
+          <CircleCheck className="h-10 w-10 text-green-500" aria-hidden />
+          <p className="text-sm text-neutral-500">Η βάση είναι καθαρή.</p>
         </div>
-
-        <div className="custom-scroll flex-1 overflow-y-auto p-4">
-          {issues.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 py-10 text-center">
-              <span className="text-3xl">✅</span>
-              <p className="text-sm text-neutral-500">Η βάση είναι καθαρή.</p>
+      ) : (
+        <div className="flex flex-col gap-5">
+          {issues.map((issue) => (
+            <div key={issue.label}>
+              <h3 className="mb-2 text-sm font-semibold text-neutral-800">
+                {issue.label}{" "}
+                <span className="font-normal text-neutral-400">({issue.stores.length})</span>
+              </h3>
+              <div className="flex flex-col gap-1">
+                {issue.stores.map((s) => (
+                  <button
+                    key={s.id}
+                    onClick={() => {
+                      selectStore(s.id);
+                      onClose();
+                    }}
+                    className="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-2 text-left text-sm hover:bg-neutral-50"
+                  >
+                    <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${STATUS_STYLES[s.status].dot}`} aria-hidden />
+                    <span className="min-w-0">
+                      <span className="font-medium text-neutral-900">{s.name}</span>
+                      <span className="text-neutral-500">
+                        {" "}
+                        — {s.city || "(χωρίς πόλη)"}, {s.region || "(χωρίς διαμέρισμα)"}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
-          ) : (
-            <div className="flex flex-col gap-5">
-              {issues.map((issue) => (
-                <div key={issue.label}>
-                  <h3 className="mb-2 text-sm font-semibold text-neutral-800">
-                    {issue.label}{" "}
-                    <span className="font-normal text-neutral-400">({issue.stores.length})</span>
-                  </h3>
-                  <div className="flex flex-col gap-1">
-                    {issue.stores.map((s) => (
-                      <button
-                        key={s.id}
-                        onClick={() => {
-                          selectStore(s.id);
-                          onClose();
-                        }}
-                        className="rounded-lg border border-neutral-200 px-3 py-2 text-left text-sm hover:bg-neutral-50"
-                      >
-                        <span className="font-medium text-neutral-900">{s.name}</span>
-                        <span className="text-neutral-500">
-                          {" "}
-                          — {s.city || "(χωρίς πόλη)"}, {s.region || "(χωρίς διαμέρισμα)"}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          ))}
         </div>
-      </div>
-    </div>
+      )}
+    </Modal>
   );
 }

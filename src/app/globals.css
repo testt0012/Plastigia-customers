@@ -26,11 +26,8 @@ body {
 }
 
 /* iOS Safari auto-zooms the whole page when a focused form control has a
-   computed font-size under 16px. We also disable native pinch/double-tap
-   zoom (see viewport in layout.tsx) so Leaflet's own touch handling owns
-   zooming the map — but that makes this rule load-bearing: without it,
-   focusing any input on mobile would still force an unwanted zoom-in that
-   the disabled native zoom could no longer undo by pinching back out. */
+   computed font-size under 16px. Keep every control at 16px so focusing an
+   input on mobile doesn't jump the layout. */
 input,
 select,
 textarea {
@@ -47,4 +44,61 @@ textarea {
 .custom-scroll::-webkit-scrollbar-thumb {
   background-color: #d4d4d4;
   border-radius: 9999px;
+}
+
+/* Visible keyboard focus everywhere (mouse/touch clicks don't trigger it). */
+:where(button, a, [role="tab"], [tabindex]):focus-visible {
+  outline: 2px solid #dc2626;
+  outline-offset: 2px;
+  border-radius: 0.5rem;
+}
+
+/* Horizontal chip rows / tab strips that scroll without a visible bar. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Bottom sheet on mobile slides up; centered dialog on desktop fades/scales in. */
+@keyframes sheet-up {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes dialog-in {
+  from { transform: scale(0.97); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes panel-in {
+  from { transform: translateX(16px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes toast-in {
+  from { transform: translateY(8px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.animate-sheet-up { animation: sheet-up 180ms ease-out; }
+@media (min-width: 640px) {
+  .animate-sheet-up { animation-name: dialog-in; }
+}
+.animate-panel-in { animation: panel-in 160ms ease-out; }
+.animate-toast-in { animation: toast-in 160ms ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sheet-up,
+  .animate-panel-in,
+  .animate-toast-in {
+    animation: none;
+  }
+}
+
+/* Map hover tooltip: match the app's type instead of Leaflet's defaults. */
+.leaflet-tooltip {
+  border-radius: 0.5rem;
+  border: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 1.35;
 }

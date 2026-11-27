@@ -1,5 +1,7 @@
 "use client";
 
+import { TriangleExclamationPoint } from "lucide-react";
+
 import { useEffect } from "react";
 
 // Catches errors thrown by the root layout itself (rare — error.tsx handles
@@ -20,7 +22,7 @@ export default function GlobalError({
     <html lang="el">
       <body>
         <div className="flex h-dvh flex-col items-center justify-center gap-4 bg-white p-6 text-center">
-          <span className="text-4xl">⚠️</span>
+          <TriangleExclamationPoint className="h-10 w-10 text-red-500" aria-hidden />
           <div>
             <h1 className="text-lg font-bold text-neutral-900">Κάτι πήγε στραβά</h1>
             <p className="mt-1 max-w-sm text-sm text-neutral-500">

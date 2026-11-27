@@ -7,6 +7,8 @@ import { parseSpreadsheetFile } from "@/lib/importParser";
 import { normalizeWebsiteUrl } from "@/lib/url";
 import { normalizeText } from "@/lib/text";
 import type { Store } from "@/lib/types";
+import { CircleCheck, FolderUp } from "lucide-react";
+import Modal from "./Modal";
 
 type RowAction = "insert" | "update-website" | "skip";
 
@@ -184,28 +186,47 @@ export default function ImportStoresModal({ onClose }: { onClose: () => void }) 
   }
 
   return (
-    <div className="fixed inset-0 z-[1100] flex items-end justify-center bg-black/40 sm:items-center">
-      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:rounded-2xl">
-        <div className="flex items-start justify-between border-b border-neutral-200 p-4">
-          <div>
-            <h2 className="text-lg font-bold text-neutral-900">Εισαγωγή από Αρχείο</h2>
-            <p className="text-sm text-neutral-500">
-              Excel, CSV ή PDF με λίστα καταστημάτων — μαζική προσθήκη στη βάση
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            aria-label="Κλείσιμο"
-            className="rounded-full p-2.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
-          >
-            ✕
-          </button>
-        </div>
-
-        <div className="custom-scroll flex-1 overflow-y-auto p-4">
+    <Modal
+      // Don't let Esc / a stray backdrop click abandon an import mid-way.
+      onClose={importing ? () => {} : onClose}
+      size="lg"
+      title="Εισαγωγή από Αρχείο"
+      subtitle="Excel, CSV ή PDF με λίστα καταστημάτων — μαζική προσθήκη στη βάση"
+      footer={
+        <>
+          {result ? (
+            <button
+              onClick={onClose}
+              className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-800"
+            >
+              Κλείσιμο
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
+              >
+                Ακύρωση
+              </button>
+              {rows && (
+                <button
+                  onClick={handleImport}
+                  disabled={selectedCount === 0 || importing}
+                  className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {importing ? "Επεξεργασία…" : `Εφαρμογή σε ${selectedCount} Καταστήματα`}
+                </button>
+              )}
+            </>
+          )}
+        </>
+      }
+    >
           {result ? (
             <div className="flex flex-col items-center gap-2 py-10 text-center">
-              <span className="text-3xl">✅</span>
+              <CircleCheck className="h-10 w-10 text-green-500" aria-hidden />
               {result.inserted > 0 && (
                 <p className="text-base font-medium text-neutral-900">
                   Προστέθηκαν {result.inserted} νέα καταστήματα
@@ -241,7 +262,7 @@ export default function ImportStoresModal({ onClose }: { onClose: () => void }) 
                 disabled={parsing}
                 className="flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-neutral-300 px-4 py-10 text-neutral-500 hover:border-red-400 hover:text-red-600 disabled:opacity-50"
               >
-                <span className="text-3xl">📁</span>
+                <FolderUp className="h-8 w-8" aria-hidden />
                 <span className="text-sm font-medium">
                   {parsing ? "Επεξεργασία αρχείου…" : "Επιλογή Excel, CSV ή PDF"}
                 </span>
@@ -365,38 +386,6 @@ export default function ImportStoresModal({ onClose }: { onClose: () => void }) 
               )}
             </div>
           )}
-        </div>
-
-        <div className="flex justify-end gap-2 border-t border-neutral-200 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          {result ? (
-            <button
-              onClick={onClose}
-              className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-800"
-            >
-              Κλείσιμο
-            </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
-              >
-                Ακύρωση
-              </button>
-              {rows && (
-                <button
-                  onClick={handleImport}
-                  disabled={selectedCount === 0 || importing}
-                  className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {importing ? "Επεξεργασία…" : `Εφαρμογή σε ${selectedCount} Καταστήματα`}
-                </button>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

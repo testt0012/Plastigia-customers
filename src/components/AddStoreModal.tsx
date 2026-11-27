@@ -5,6 +5,8 @@ import { useAppStore } from "@/store/useAppStore";
 import { GREEK_REGIONS } from "@/lib/regions";
 import { normalizeWebsiteUrl } from "@/lib/url";
 import { normalizeText } from "@/lib/text";
+import { Camera, Globe, PenLine, TriangleExclamationPoint } from "lucide-react";
+import Modal from "./Modal";
 
 type Tab = "manual" | "smart" | "website";
 
@@ -174,62 +176,64 @@ export default function AddStoreModal({ onClose }: { onClose: () => void }) {
     }
   }
 
+  const tabs: { key: Tab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { key: "website", label: "Από Ιστοσελίδα", icon: Globe },
+    { key: "smart", label: "Έξυπνη Προσθήκη (AI)", icon: Camera },
+    { key: "manual", label: "Χειροκίνητη Καταχώρηση", icon: PenLine },
+  ];
+
   return (
-    <div className="fixed inset-0 z-[1100] flex items-end justify-center bg-black/40 sm:items-center">
-      <div className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:rounded-2xl">
-        <div className="flex items-start justify-between border-b border-neutral-200 p-4">
-          <div>
-            <h2 className="text-lg font-bold text-neutral-900">Νέο Κατάστημα</h2>
-            <p className="text-sm text-neutral-500">
-              Προσθέστε ένα κατάστημα από ιστοσελίδα, φωτογραφία ή χειροκίνητα
-            </p>
-          </div>
+    <Modal
+      onClose={onClose}
+      bare
+      title="Νέο Κατάστημα"
+      subtitle="Προσθέστε ένα κατάστημα από ιστοσελίδα, φωτογραφία ή χειροκίνητα"
+      belowHeader={
+        <div className="no-scrollbar flex overflow-x-auto border-b border-neutral-200 px-4" role="tablist">
+          {tabs.map(({ key, label, icon: Icon }) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              onClick={() => setTab(key)}
+              className={`flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-medium transition ${
+                tab === key
+                  ? "border-red-500 text-red-600"
+                  : "border-transparent text-neutral-500 hover:text-neutral-800"
+              }`}
+            >
+              <Icon className="h-4 w-4" aria-hidden />
+              {label}
+            </button>
+          ))}
+        </div>
+      }
+      footer={
+        <>
           <button
+            type="button"
             onClick={onClose}
-            aria-label="Κλείσιμο"
-            className="rounded-full p-2.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
+            className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
           >
-            ✕
-          </button>
-        </div>
-
-        <div className="flex border-b border-neutral-200 px-4">
-          <button
-            onClick={() => setTab("website")}
-            className={`border-b-2 px-3 py-2.5 text-sm font-medium transition ${
-              tab === "website"
-                ? "border-red-500 text-red-600"
-                : "border-transparent text-neutral-500 hover:text-neutral-800"
-            }`}
-          >
-            🌐 Από Ιστοσελίδα
+            Ακύρωση
           </button>
           <button
-            onClick={() => setTab("smart")}
-            className={`border-b-2 px-3 py-2.5 text-sm font-medium transition ${
-              tab === "smart"
-                ? "border-red-500 text-red-600"
-                : "border-transparent text-neutral-500 hover:text-neutral-800"
-            }`}
-          >
-            📷 Έξυπνη Προσθήκη (AI)
-          </button>
-          <button
+            type="submit"
+            form="add-store-form"
             onClick={() => setTab("manual")}
-            className={`border-b-2 px-3 py-2.5 text-sm font-medium transition ${
-              tab === "manual"
-                ? "border-red-500 text-red-600"
-                : "border-transparent text-neutral-500 hover:text-neutral-800"
-            }`}
+            disabled={saving}
+            className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            ✏️ Χειροκίνητη Καταχώρηση
+            {saving ? "Αποθήκευση…" : "Αποθήκευση Καταστήματος"}
           </button>
-        </div>
-
+        </>
+      }
+    >
         <form
           id="add-store-form"
           onSubmit={handleSubmit}
-          className="custom-scroll flex-1 overflow-y-auto p-4"
+          className="p-4"
         >
           <div hidden={tab !== "website"} className="flex flex-col gap-3">
               <p className="text-sm text-neutral-600">
@@ -320,7 +324,7 @@ export default function AddStoreModal({ onClose }: { onClose: () => void }) {
                   onClick={() => fileInputRef.current?.click()}
                   className="flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-neutral-300 px-4 py-10 text-neutral-500 hover:border-red-400 hover:text-red-600"
                 >
-                  <span className="text-3xl">📷</span>
+                  <Camera className="h-8 w-8" aria-hidden />
                   <span className="text-sm font-medium">
                     Λήψη ή Ανέβασμα Φωτογραφίας
                   </span>
@@ -343,9 +347,10 @@ export default function AddStoreModal({ onClose }: { onClose: () => void }) {
 
               {possibleDuplicate && (
                 <div className="flex flex-col gap-2 rounded-lg bg-yellow-50 px-3 py-2 text-sm text-yellow-800">
-                  <span>
-                    ⚠️ Υπάρχει ήδη κατάστημα <strong>&quot;{possibleDuplicate.name}&quot;</strong> στην{" "}
-                    {possibleDuplicate.city}.
+                  <span className="flex items-start gap-1.5">
+                    <TriangleExclamationPoint className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                    <span>Υπάρχει ήδη κατάστημα <strong>&quot;{possibleDuplicate.name}&quot;</strong> στην{" "}
+                    {possibleDuplicate.city}.</span>
                   </span>
                   <button
                     type="button"
@@ -450,26 +455,6 @@ export default function AddStoreModal({ onClose }: { onClose: () => void }) {
               )}
           </div>
         </form>
-
-        <div className="flex justify-end gap-2 border-t border-neutral-200 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
-          >
-            Ακύρωση
-          </button>
-          <button
-            type="submit"
-            form="add-store-form"
-            onClick={() => setTab("manual")}
-            disabled={saving}
-            className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {saving ? "Αποθήκευση…" : "Αποθήκευση Καταστήματος"}
-          </button>
-        </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

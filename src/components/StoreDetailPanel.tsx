@@ -1,333 +1,301 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { Pencil, Route, Trash } from "lucide-react";
 import { useAppStore } from "@/store/useAppStore";
-import { STATUS_OPTIONS, STATUS_STYLES } from "@/lib/types";
-import type { StoreStatus, StoreNote } from "@/lib/types";
-import { googleMapsUrl, normalizeWebsiteUrl } from "@/lib/url";
-import { isOverdue } from "@/lib/date";
+import { STATUS_LABELS, STATUS_STYLES, supportsCommercialFields } from "@/lib/types";
+import type { Store } from "@/lib/types";
+import { toast } from "@/lib/toast";
+import { useEscapeLayer } from "@/lib/escapeStack";
+import Modal, { CloseButton } from "./Modal";
+import ConfirmDialog from "./ConfirmDialog";
+import EditStoreForm from "./store/EditStoreForm";
+import OverviewTab, { type DetailTab } from "./store/OverviewTab";
+import ContactsTab from "./store/ContactsTab";
+import CommercialTab from "./store/CommercialTab";
+import NotesTab from "./store/NotesTab";
+import { useStoreNotes, type StoreNotesApi } from "./store/useStoreNotes";
+import { MigrationNotice } from "./store/ui";
 
-function formatNoteDate(iso: string): string {
-  return new Date(iso).toLocaleString("el-GR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+const TABS: { key: DetailTab; label: string }[] = [
+  { key: "overview", label: "Γενικά" },
+  { key: "contacts", label: "Επαφές" },
+  { key: "commercial", label: "Εμπορικά" },
+  { key: "notes", label: "Σημειώσεις" },
+];
+
+function TabBar({
+  tab,
+  onChange,
+  counts,
+}: {
+  tab: DetailTab;
+  onChange: (t: DetailTab) => void;
+  counts: Partial<Record<DetailTab, number>>;
+}) {
+  return (
+    <div className="no-scrollbar flex shrink-0 overflow-x-auto border-b border-neutral-200 px-2" role="tablist">
+      {TABS.map(({ key, label }) => (
+        <button
+          key={key}
+          type="button"
+          role="tab"
+          aria-selected={tab === key}
+          onClick={() => onChange(key)}
+          className={`flex flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-2 py-2.5 text-sm font-medium transition ${
+            tab === key ? "border-red-500 text-red-600" : "border-transparent text-neutral-500 hover:text-neutral-800"
+          }`}
+        >
+          {label}
+          {!!counts[key] && (
+            <span
+              className={`rounded-full px-1.5 text-[10px] font-semibold tabular-nums ${
+                tab === key ? "bg-red-100 text-red-700" : "bg-neutral-100 text-neutral-500"
+              }`}
+            >
+              {counts[key]}
+            </span>
+          )}
+        </button>
+      ))}
+    </div>
+  );
 }
 
-export default function StoreDetailPanel() {
-  const selectedStoreId = useAppStore((s) => s.selectedStoreId);
-  const selectStore = useAppStore((s) => s.selectStore);
-  const stores = useAppStore((s) => s.stores);
-  const updateStatus = useAppStore((s) => s.updateStatus);
-  const updateWebsite = useAppStore((s) => s.updateWebsite);
-  const updateNextContactDate = useAppStore((s) => s.updateNextContactDate);
-  const fetchStoreNotes = useAppStore((s) => s.fetchStoreNotes);
-  const addStoreNote = useAppStore((s) => s.addStoreNote);
-  const deleteStoreNote = useAppStore((s) => s.deleteStoreNote);
-  const deleteStore = useAppStore((s) => s.deleteStore);
+function TabBody({
+  tab,
+  store,
+  notes,
+  onEdit,
+  onGoTo,
+}: {
+  tab: DetailTab;
+  store: Store;
+  notes: StoreNotesApi;
+  onEdit: () => void;
+  onGoTo: (t: DetailTab) => void;
+}) {
+  const supported = supportsCommercialFields(store);
+  switch (tab) {
+    case "overview":
+      return <OverviewTab store={store} notes={notes} onEdit={onEdit} onGoTo={onGoTo} />;
+    case "contacts":
+      return supported ? <ContactsTab store={store} /> : <MigrationNotice />;
+    case "commercial":
+      return supported ? <CommercialTab store={store} /> : <MigrationNotice />;
+    case "notes":
+      return <NotesTab api={notes} />;
+  }
+}
 
-  const store = stores.find((s) => s.id === selectedStoreId) ?? null;
-  const [deleting, setDeleting] = useState(false);
+// ---------------------------------------------------------------------------
+// Shell: side panel on desktop, bottom sheet on mobile
+// ---------------------------------------------------------------------------
 
-  const [websiteDraft, setWebsiteDraft] = useState("");
-  const [savingWebsite, setSavingWebsite] = useState(false);
-  const [websiteSaved, setWebsiteSaved] = useState(false);
-
-  const [notesHistory, setNotesHistory] = useState<StoreNote[]>([]);
-  const [notesLoading, setNotesLoading] = useState(false);
-  const [newNote, setNewNote] = useState("");
-  const [addingNote, setAddingNote] = useState(false);
-
-  useEffect(() => {
-    setWebsiteDraft(store?.website ?? "");
-    setWebsiteSaved(false);
-  }, [store?.id, store?.website]);
-
-  const storeId = store?.id;
-
-  useEffect(() => {
-    if (!storeId) return;
-    let cancelled = false;
-    setNotesLoading(true);
-    fetchStoreNotes(storeId)
-      .then((notes) => {
-        if (!cancelled) setNotesHistory(notes);
-      })
-      .finally(() => {
-        if (!cancelled) setNotesLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [storeId, fetchStoreNotes]);
-
+export default function StoreDetailPanel({ variant }: { variant: "side" | "sheet" }) {
+  const store = useAppStore((s) => s.stores.find((x) => x.id === s.selectedStoreId) ?? null);
   if (!store) return null;
+  // Keyed by id so every tab's local state (drafts, open forms) resets when
+  // switching to another store.
+  return <StorePanelInner key={store.id} store={store} variant={variant} />;
+}
 
-  const handleAddNote = async () => {
-    const text = newNote.trim();
-    if (!text) return;
-    setAddingNote(true);
-    try {
-      const created = await addStoreNote(store.id, text);
-      setNotesHistory((prev) => [created, ...prev]);
-      setNewNote("");
-    } catch {
-      alert("Η αποθήκευση της σημείωσης απέτυχε. Δοκιμάστε ξανά.");
-    } finally {
-      setAddingNote(false);
-    }
-  };
+function StorePanelInner({ store, variant }: { store: Store; variant: "side" | "sheet" }) {
+  const selectStore = useAppStore((s) => s.selectStore);
+  const deleteStore = useAppStore((s) => s.deleteStore);
+  const notes = useStoreNotes(store.id);
 
-  const handleDeleteNote = async (noteId: string) => {
-    const previous = notesHistory;
-    setNotesHistory((prev) => prev.filter((n) => n.id !== noteId));
-    try {
-      await deleteStoreNote(noteId);
-    } catch {
-      setNotesHistory(previous);
-      alert("Η διαγραφή της σημείωσης απέτυχε.");
-    }
-  };
+  const [tab, setTab] = useState<DetailTab>("overview");
+  const [editing, setEditing] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const formId = useId();
 
-  const websiteDirty = websiteDraft !== (store.website ?? "");
+  const close = () => selectStore(null);
+  const handleEscape = () => (editing ? setEditing(false) : close());
 
-  const handleSaveWebsite = async () => {
-    setSavingWebsite(true);
-    await updateWebsite(store.id, normalizeWebsiteUrl(websiteDraft) ?? "");
-    setSavingWebsite(false);
-    setWebsiteSaved(true);
-  };
+  // The sheet variant gets Esc handling from <Modal>; the side panel
+  // registers its own layer (below any modal opened on top of it).
+  useEscapeLayer(handleEscape, variant === "side" && !confirmingDelete);
+
+  // Scroll the body back to the top when switching tabs.
+  const bodyId = useId();
+  useEffect(() => {
+    document.getElementById(bodyId)?.closest(".custom-scroll")?.scrollTo({ top: 0 });
+  }, [tab, bodyId]);
 
   const handleDelete = async () => {
-    const confirmed = window.confirm(
-      `Διαγραφή του καταστήματος "${store.name}"; Η ενέργεια δεν αναστρέφεται.`
-    );
-    if (!confirmed) return;
-
     setDeleting(true);
     try {
       await deleteStore(store.id);
+      toast.success(`Το κατάστημα «${store.name}» διαγράφηκε.`);
     } catch {
-      alert("Η διαγραφή απέτυχε. Δοκιμάστε ξανά.");
+      toast.error("Η διαγραφή απέτυχε. Δοκιμάστε ξανά.");
+    } finally {
       setDeleting(false);
+      setConfirmingDelete(false);
     }
   };
 
+  const title = editing ? "Επεξεργασία Στοιχείων" : store.name;
+  const subtitle = (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span>
+        {store.city} · {store.region}
+      </span>
+      {!editing && (
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_STYLES[store.status].pill}`}>
+          {STATUS_LABELS[store.status]}
+        </span>
+      )}
+    </span>
+  );
+
+  const headerButtons = !editing && (
+    <>
+      <RouteToggle storeId={store.id} />
+      <button
+        type="button"
+        onClick={() => setEditing(true)}
+        aria-label="Επεξεργασία στοιχείων"
+        title="Επεξεργασία στοιχείων"
+        className="rounded-full p-2 text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-700"
+      >
+        <Pencil className="h-4 w-4" />
+      </button>
+    </>
+  );
+
+  const counts: Partial<Record<DetailTab, number>> = {
+    contacts: store.contacts?.length,
+    commercial: store.prices?.length,
+    notes: notes.notes.length,
+  };
+
+  const tabBar = !editing && <TabBar tab={tab} onChange={setTab} counts={counts} />;
+
+  const footer = editing ? (
+    <>
+      <button
+        type="button"
+        onClick={() => setEditing(false)}
+        className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
+      >
+        Ακύρωση
+      </button>
+      <button
+        type="submit"
+        form={formId}
+        disabled={savingEdit}
+        className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {savingEdit ? "Αποθήκευση…" : "Αποθήκευση"}
+      </button>
+    </>
+  ) : tab === "overview" ? (
+    <button
+      type="button"
+      onClick={() => setConfirmingDelete(true)}
+      className="mr-auto flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-neutral-500 transition hover:bg-red-50 hover:text-red-600"
+    >
+      <Trash className="h-4 w-4" aria-hidden />
+      Διαγραφή καταστήματος
+    </button>
+  ) : null;
+
+  const body = (
+    <div id={bodyId}>
+      {editing ? (
+        <EditStoreForm formId={formId} store={store} onDone={() => setEditing(false)} onSavingChange={setSavingEdit} />
+      ) : (
+        <TabBody tab={tab} store={store} notes={notes} onEdit={() => setEditing(true)} onGoTo={setTab} />
+      )}
+    </div>
+  );
+
+  const confirm = confirmingDelete && (
+    <ConfirmDialog
+      title="Διαγραφή καταστήματος"
+      message={
+        <>
+          Να διαγραφεί οριστικά το <strong>«{store.name}»</strong> μαζί με τις σημειώσεις, τις επαφές
+          και τις τιμές του; Η ενέργεια δεν αναστρέφεται.
+        </>
+      }
+      confirmLabel="Διαγραφή"
+      busy={deleting}
+      onConfirm={handleDelete}
+      onCancel={() => setConfirmingDelete(false)}
+    />
+  );
+
+  if (variant === "sheet") {
+    return (
+      <>
+        <Modal
+          onClose={handleEscape}
+          title={title}
+          subtitle={subtitle}
+          headerExtra={headerButtons}
+          belowHeader={tabBar}
+          footer={footer}
+          zIndex={1000}
+        >
+          {body}
+        </Modal>
+        {confirm}
+      </>
+    );
+  }
+
   return (
-    <div className="fixed inset-0 z-[1000] flex items-end justify-center bg-black/40 sm:items-center">
-      <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:rounded-2xl">
-        <div className="flex items-start justify-between border-b border-neutral-200 p-4">
-          <div>
-            <h2 className="text-lg font-bold text-neutral-900">{store.name}</h2>
-            <p className="text-sm text-neutral-500">
-              {store.city} · {store.region}
-            </p>
-          </div>
-          <button
-            onClick={() => selectStore(null)}
-            aria-label="Κλείσιμο"
-            className="rounded-full p-2.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
-          >
-            ✕
-          </button>
+    <aside
+      aria-label={`Στοιχεία καταστήματος ${store.name}`}
+      className="animate-panel-in flex h-full w-[400px] shrink-0 flex-col border-l border-neutral-200 bg-white lg:w-[440px]"
+    >
+      <div className="flex items-start justify-between gap-2 p-4 pb-3">
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold leading-tight text-neutral-900">{title}</h2>
+          <div className="mt-0.5 text-sm text-neutral-500">{subtitle}</div>
         </div>
-
-        <div className="custom-scroll flex-1 overflow-y-auto p-4">
-          <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-            {store.category && (
-              <div className="sm:col-span-2">
-                <dt className="text-xs font-medium uppercase text-neutral-400">Κατηγορία</dt>
-                <dd className="text-neutral-800">{store.category}</dd>
-              </div>
-            )}
-            {store.address && (
-              <div className="sm:col-span-2">
-                <dt className="text-xs font-medium uppercase text-neutral-400">Διεύθυνση</dt>
-                <dd>
-                  <a
-                    href={googleMapsUrl(store)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-red-600 hover:underline"
-                  >
-                    📍 {store.address}
-                  </a>
-                </dd>
-              </div>
-            )}
-            {store.phone && (
-              <div>
-                <dt className="text-xs font-medium uppercase text-neutral-400">Τηλέφωνο</dt>
-                <dd>
-                  <a href={`tel:${store.phone}`} className="text-red-600 hover:underline">
-                    {store.phone}
-                  </a>
-                </dd>
-              </div>
-            )}
-          </dl>
-
-          <div className="mt-4">
-            <span className="mb-2 block text-xs font-medium uppercase text-neutral-400">
-              Κατάσταση Πελάτη
-            </span>
-            <div className="grid grid-cols-2 gap-2">
-              {STATUS_OPTIONS.map((opt) => {
-                const styles = STATUS_STYLES[opt.value];
-                const isActive = store.status === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    onClick={() => updateStatus(store.id, opt.value as StoreStatus)}
-                    className={`rounded-lg border px-3 py-2 text-sm font-medium transition ${styles.bg} ${styles.text} ${
-                      isActive
-                        ? "ring-2 ring-offset-1 ring-neutral-900"
-                        : "opacity-70 hover:opacity-100"
-                    } ${styles.border}`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="mt-4">
-            <div className="mb-2 flex items-center justify-between">
-              <label
-                htmlFor="website"
-                className="text-xs font-medium uppercase text-neutral-400"
-              >
-                Ιστοσελίδα
-              </label>
-              {store.website && (
-                <a
-                  href={store.website}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs font-medium text-red-600 hover:underline"
-                >
-                  Επίσκεψη ↗
-                </a>
-              )}
-            </div>
-            <input
-              id="website"
-              type="text"
-              value={websiteDraft}
-              onChange={(e) => {
-                setWebsiteDraft(e.target.value);
-                setWebsiteSaved(false);
-              }}
-              placeholder="www.example.gr"
-              className="w-full rounded-lg border border-neutral-300 p-2.5 text-sm outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500"
-            />
-            <div className="mt-2 flex items-center justify-end gap-3">
-              {websiteSaved && !websiteDirty && (
-                <span className="text-xs text-green-600">Αποθηκεύτηκε ✓</span>
-              )}
-              <button
-                onClick={handleSaveWebsite}
-                disabled={!websiteDirty || savingWebsite}
-                className="rounded-lg bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {savingWebsite ? "Αποθήκευση…" : "Αποθήκευση Ιστοσελίδας"}
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-4">
-            <label
-              htmlFor="next-contact"
-              className="mb-2 block text-xs font-medium uppercase text-neutral-400"
-            >
-              Επόμενη Επαφή
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                id="next-contact"
-                type="date"
-                value={store.next_contact_date ?? ""}
-                onChange={(e) => updateNextContactDate(store.id, e.target.value || null)}
-                className={`rounded-lg border p-2 text-sm outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 ${
-                  isOverdue(store.next_contact_date) ? "border-red-400 text-red-600" : "border-neutral-300"
-                }`}
-              />
-              {isOverdue(store.next_contact_date) && (
-                <span className="text-xs font-medium text-red-600">⏰ Εκπρόθεσμο</span>
-              )}
-              {store.next_contact_date && (
-                <button
-                  onClick={() => updateNextContactDate(store.id, null)}
-                  className="text-xs text-neutral-400 hover:text-neutral-600 hover:underline"
-                >
-                  Καθαρισμός
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="mt-4">
-            <span className="mb-2 block text-xs font-medium uppercase text-neutral-400">
-              Σημειώσεις
-            </span>
-
-            <div className="flex flex-col gap-2">
-              <textarea
-                value={newNote}
-                onChange={(e) => setNewNote(e.target.value)}
-                rows={3}
-                placeholder="Προσθέστε μια νέα σημείωση…"
-                className="w-full resize-none rounded-lg border border-neutral-300 p-2.5 text-sm outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500"
-              />
-              <button
-                onClick={handleAddNote}
-                disabled={!newNote.trim() || addingNote}
-                className="self-end rounded-lg bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {addingNote ? "Αποθήκευση…" : "Προσθήκη Σημείωσης"}
-              </button>
-            </div>
-
-            <div className="custom-scroll mt-3 flex max-h-56 flex-col gap-2 overflow-y-auto">
-              {notesLoading ? (
-                <p className="text-xs text-neutral-400">Φόρτωση…</p>
-              ) : notesHistory.length === 0 ? (
-                <p className="text-xs text-neutral-400">Δεν υπάρχουν σημειώσεις ακόμα.</p>
-              ) : (
-                notesHistory.map((n) => (
-                  <div key={n.id} className="rounded-lg bg-neutral-50 p-2.5 text-sm">
-                    <div className="mb-1 flex items-center justify-between">
-                      <span className="text-xs text-neutral-400">{formatNoteDate(n.created_at)}</span>
-                      <button
-                        onClick={() => handleDeleteNote(n.id)}
-                        aria-label="Διαγραφή σημείωσης"
-                        className="text-neutral-300 hover:text-red-600"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                    <p className="whitespace-pre-wrap text-neutral-800">{n.note}</p>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="border-t border-neutral-200 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <button
-            onClick={handleDelete}
-            disabled={deleting}
-            className="w-full rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-          >
-            {deleting ? "Διαγραφή…" : "🗑 Διαγραφή Καταστήματος"}
-          </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {headerButtons}
+          <CloseButton onClick={close} />
         </div>
       </div>
-    </div>
+      {tabBar || <div className="border-b border-neutral-200" />}
+      <div className="custom-scroll flex-1 overflow-y-auto p-4">{body}</div>
+      {footer && <div className="flex justify-end gap-2 border-t border-neutral-200 p-3">{footer}</div>}
+      {confirm}
+    </aside>
+  );
+}
+
+function RouteToggle({ storeId }: { storeId: string }) {
+  const inRoute = useAppStore((s) => s.routeStopIds.includes(storeId));
+  const toggleRouteStop = useAppStore((s) => s.toggleRouteStop);
+  const label = inRoute ? "Αφαίρεση από τη διαδρομή" : "Προσθήκη στη διαδρομή";
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        toggleRouteStop(storeId);
+        const nowIn = useAppStore.getState().routeStopIds.includes(storeId);
+        if (nowIn !== inRoute) {
+          toast.success(nowIn ? "Προστέθηκε στη διαδρομή." : "Αφαιρέθηκε από τη διαδρομή.", {
+            duration: 2000,
+          });
+        }
+      }}
+      aria-pressed={inRoute}
+      aria-label={label}
+      title={label}
+      className={`rounded-full p-2 transition ${
+        inRoute ? "bg-red-50 text-red-600 hover:bg-red-100" : "text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
+      }`}
+    >
+      <Route className="h-4 w-4" />
+    </button>
   );
 }
